@@ -57,6 +57,40 @@ class RepositoryIntegrationTest {
             )
 
     @Test
+    fun historyMovesAreAtomicAndKeepOtherPortionsAndFoodDefinitions() {
+        val repo = TrackerRepository(context)
+        val db = repo.db
+        val zone = java.time.ZoneId.of("America/Chicago")
+        val day = java.time.LocalDate.parse("2025-11-03")
+        fun at(date: java.time.LocalDate, hour: Int) = date.atTime(hour, 27).atZone(zone).toInstant().toEpochMilli()
+        val before = day.minusDays(2)
+        db.save("food", food())
+        db.save("direct", batch().put("id", "direct").put("available", at(day, 12)).put("completed", at(day, 12)))
+        db.save("calorie", JSONObject().put("id", "quick").put("kcal", 100).put("time", at(day, 13)))
+        val batch = BatchOperations.record(BatchOperations.record(batch().put("available", at(before, 8)),
+            .25, at(day, 10), "ate"), .5, at(day, 11), "ate")
+        db.save("batch", batch)
+        val event = batch.getJSONArray("eatingEvents").getJSONObject(0).getString("id")
+        val refs = listOf(HistoryEntry("direct", "direct"), HistoryEntry("calorie", "quick"), HistoryEntry("batch", "batch", event))
+        assertThrows(IllegalArgumentException::class.java) { db.editHistory(refs, before.minusDays(1), null, zone) }
+        assertEquals(at(day, 12), db.list("direct").single().getLong("completed"))
+        val undo = db.editHistory(refs, before, null, zone)
+        assertEquals(at(before, 12), db.list("direct").single().getLong("available"))
+        assertEquals(at(before, 13), db.list("calorie").single().getLong("time"))
+        val events = db.list("batch").single().getJSONArray("eatingEvents")
+        assertEquals(at(before, 10), events.getJSONObject(0).getLong("time"))
+        assertEquals(at(day, 11), events.getJSONObject(1).getLong("time"))
+        db.undoHistoryMove(undo)
+        assertEquals(batch.toString(), db.list("batch").single().toString())
+        db.editHistory(refs, before, java.time.LocalTime.of(19, 27), zone)
+        assertEquals(at(before, 19), db.list("calorie").single().getLong("time"))
+        db.editHistory(refs, null, null, zone)
+        assertTrue(db.list("direct").isEmpty() && db.list("calorie").isEmpty())
+        assertEquals(1, db.list("batch").single().getJSONArray("eatingEvents").length())
+        assertEquals(1, db.list("food").size)
+    }
+
+    @Test
     fun importedWeightSurvivesBackupAndOverlappingHealthConnectReads() {
         val repo = TrackerRepository(context)
         val db = repo.db

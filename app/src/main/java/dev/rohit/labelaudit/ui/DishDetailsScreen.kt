@@ -70,6 +70,8 @@ fun DetailsScreen(v: TrackerViewModel) {
             )
             if (v.selectedKind == "direct")
                 LoggedAmount.single(b, fraction)?.let { InfoRow("Amount", it) }
+            if (v.selectedKind == "direct" && b.getJSONArray("ingredients").optJSONObject(0)?.optJSONObject("food")?.optBoolean("estimatedNutrition") == true)
+                Text("Estimated nutrition", style = MaterialTheme.typography.labelMedium)
             MacroSummary(r, totals)
         }
         if (v.selectedKind == "batch" || b.getJSONArray("ingredients").length() > 1)
@@ -87,6 +89,7 @@ fun DetailsScreen(v: TrackerViewModel) {
                         }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(food.optString("name"), style = MaterialTheme.typography.titleSmall)
+                        if (food.optBoolean("estimatedNutrition")) Text("Estimated nutrition", style = MaterialTheme.typography.labelMedium)
                         Text(
                             "${LoggedAmount.food(food, x.getDouble("quantity") * fraction) ?: "Calories only"} · ${if (fraction == 1.0) "whole dish" else "in this portion"}",
                             style = MaterialTheme.typography.bodySmall,

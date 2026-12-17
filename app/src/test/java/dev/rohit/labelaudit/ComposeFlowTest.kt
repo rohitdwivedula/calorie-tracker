@@ -35,6 +35,67 @@ class ComposeFlowTest {
     }
 
     @Test
+    fun jsonLinesImportKeepsMeasuredPortionsAndRoutesEachFoodToTheRightDestination() {
+        val dal = """{"schemaVersion":1,"name":"Test dal","estimatedNutrition":true,"basis":{"quantity":180,"unit":"g"},"nutrients":{"kcal":{"amount":210,"unit":"kcal"},"protein":{"amount":12,"unit":"g"}}}"""
+        val rice = """{"schemaVersion":1,"name":"Test rice","basis":{"quantity":100,"unit":"g"},"portionQuantity":150,"nutrients":{"kcal":{"amount":130,"unit":"kcal"}}}"""
+        val raw = listOf(dal, rice).joinToString("\n")
+        ui.runOnIdle {
+            val v = androidx.lifecycle.ViewModelProvider(ui.activity)[TrackerViewModel::class.java]
+            v.mode = "quick"
+            v.openFoodImport()
+        }
+        ui.onNodeWithText("Food JSONL · one food per line").performTextInput(raw)
+        ui.onNodeWithText("Review foods").performClick()
+        ui.onNodeWithText("195 kcal").assertExists()
+        ui.onNodeWithText("Log 2 foods").performScrollTo().performClick()
+        ui.runOnIdle {
+            val v = androidx.lifecycle.ViewModelProvider(ui.activity)[TrackerViewModel::class.java]
+            val rows = v.repo.db.list("direct")
+            org.junit.Assert.assertEquals(2, rows.size)
+            org.junit.Assert.assertEquals(1, rows.map { it.getLong("completed") }.distinct().size)
+            val item = rows.single { it.getString("name") == "Test dal" }.getJSONArray("ingredients").getJSONObject(0)
+            org.junit.Assert.assertTrue(item.getJSONObject("food").getBoolean("estimatedNutrition"))
+            org.junit.Assert.assertFalse(item.getJSONObject("food").has("fiber"))
+            org.junit.Assert.assertEquals(180.0, item.getDouble("quantity"), 0.0)
+            v.beginCook()
+            v.mode = "dish"
+            v.openFoodImport()
+            v.importFoods(FoodImport.parse(raw))
+            org.junit.Assert.assertEquals(2, v.draft.getJSONArray("ingredients").length())
+            org.junit.Assert.assertEquals(405.0, v.repo.batchNutrients(v.draft, 1.0).values[0], 0.0)
+            org.junit.Assert.assertEquals(2, v.repo.db.list("direct").size)
+            org.junit.Assert.assertEquals("cook", v.route)
+            org.junit.Assert.assertEquals(1, FoodImport.parse(org.json.JSONObject(dal).toString(2)).size)
+            val error = runCatching { FoodImport.parse(dal + "\n" + "{}") }.exceptionOrNull()
+            org.junit.Assert.assertTrue(error?.message.orEmpty().startsWith("Line 2:"))
+        }
+    }
+
+    @Test
+    fun longPressSelectsHistoryEntriesAndDeleteNeedsConfirmation() {
+        ui.runOnIdle {
+            val v = androidx.lifecycle.ViewModelProvider(ui.activity)[TrackerViewModel::class.java]
+            for (name in listOf("Meal one", "Meal two")) {
+                v.repo.db.save("calorie", org.json.JSONObject().put("name", name).put("kcal", 100)
+                    .put("time", System.currentTimeMillis() - 60000))
+            }
+            v.refresh()
+            v.go("history")
+        }
+        ui.onNodeWithText("Meal one").performTouchInput { longClick() }
+        ui.onNodeWithText("Meal two").performClick()
+        ui.onNodeWithText("2 selected").assertExists()
+        ui.onNodeWithContentDescription("Move to date").performClick()
+        ui.onNodeWithText("Move 2 entries").assertExists()
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithContentDescription("Delete selected").performClick()
+        ui.onNodeWithText("Delete 2 food log entries?").assertExists()
+        ui.onNodeWithText("Delete").performClick()
+        ui.onNodeWithText("Meal one").assertDoesNotExist()
+        ui.onNodeWithText("Meal two").assertDoesNotExist()
+    }
+
+    @Test
     fun homeUsesComposeAndCookingRetainsDraftAcrossBack() {
         ui.onNodeWithText("New dish").assertIsDisplayed()
         screenshot("today")

@@ -43,7 +43,15 @@ The app uses a dark theme throughout. Today shows calories, protein and fiber;
 History and Stats are directly accessible. Unknown nutrients display as — and
 partial known totals as ≥, rather than implying missing nutrition is zero.
 
-Add ingredient opens the camera immediately, with Saved foods and Manual food
+**Import foods (JSONL)** opens from Quick log, Add ingredient, or Foods. Paste one food
+object per line and review the weighed portions together. Quick log records separate
+food entries at the same time. Cooking appends separate ingredients to the current
+draft, and Foods saves library entries. A single existing label JSON also works.
+The optional `portionQuantity` uses the basis unit and defaults to the basis quantity.
+Use `estimatedNutrition: true` for estimated macros. Copy prompt supplies a complete
+example, and Enter food manually opens the nutrition form.
+
+Add ingredient opens the camera immediately, with saved foods and food import
 fallbacks. Done cooking saves the dish. The portion slider covers 1–8 servings in
 quarter-serving steps; type quantities above 8 or below 1 when needed.
 
@@ -184,8 +192,9 @@ digestion. The fallback applies only to that entry instead of macro-based TEF, n
 on top of it or to the whole day's calories. Its protein/carbs/fat remain unknown in
 nutrition summaries. Foods receive digestion credit for the macros supplied. If their
 combined 4/4/9 energy exceeds the printed calories by more than the greater of
-10 kcal or 20% on the same basis, the app flags that food and excludes its digestion
-credit. Any unresolved missing macros
+10 kcal or 20% on the same basis, the app retries with reported fiber excluded from
+carbohydrate energy. If that resolves the excess, the digestion estimate uses the
+remaining carbs. Otherwise the app flags the food and skips its digestion estimate. Any unresolved missing macros
 outside calorie-only entries still leave digestion incomplete. The breakdown labels
 the fallback explicitly. Changing, backdating or deleting a quick log recalculates
 only its day's fallback; food calories are never changed.

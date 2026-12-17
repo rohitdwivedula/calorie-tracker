@@ -99,8 +99,8 @@ fun FoodsScreen(v: TrackerViewModel, scan: () -> Unit, manual: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Text("Scan")
                     }
-                    OutlinedButton(onClick = { v.manualFood() }, Modifier.weight(1f)) {
-                        Text("New food")
+                    OutlinedButton(onClick = v::openFoodImport, Modifier.weight(1f)) {
+                        Text("Import foods (JSONL)")
                     }
                 }
             }
@@ -211,7 +211,7 @@ fun FoodsScreen(v: TrackerViewModel, scan: () -> Unit, manual: () -> Unit) {
                     "No matching foods",
                     "Try another name or enter nutrition manually.",
                 )
-                TextButton(onClick = v::manualFood) { Text("Create food manually") }
+                TextButton(onClick = v::openFoodImport) { Text("Import foods (JSONL)") }
             }
         val remoteFilter =
             FoodSource.entries.firstOrNull { it.name == filter && it != FoodSource.SAVED }
@@ -379,6 +379,7 @@ fun FoodEditor(v: TrackerViewModel) {
                         amount("protein") ?: 0.0,
                         amount("carbs") ?: 0.0,
                         amount("fat") ?: 0.0,
+                        amount("fiber") ?: 0.0,
                     )
                 } == true
             )

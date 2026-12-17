@@ -1,6 +1,7 @@
 @file:OptIn(
     androidx.compose.material3.ExperimentalMaterial3Api::class,
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
 )
 
 package dev.rohit.labelaudit
@@ -17,6 +18,9 @@ import androidx.compose.ui.*
 import androidx.compose.ui.unit.dp
 import java.time.*
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.json.*
 
@@ -30,7 +34,9 @@ private data class FoodLog(
 )
 
 @Composable
-fun HistoryScreen(v: TrackerViewModel) {
+internal fun HistoryScreen(v: TrackerViewModel, selection: List<String>, toggle: (String) -> Unit,
+    action: String, dismiss: () -> Unit, clear: () -> Unit, snack: SnackbarHostState) {
+    val scope = rememberCoroutineScope()
     val from = v.field("history", "from", "").toLongOrNull()
     val until = v.field("history", "until", "").toLongOrNull()
     val logs =
@@ -43,7 +49,7 @@ fun HistoryScreen(v: TrackerViewModel) {
                                 val e = events.getJSONObject(i)
                                 add(
                                     FoodLog(
-                                        "batch:${e.getString("id")}",
+                                        org.json.JSONArray().put("batch").put(b.getString("id")).put(e.getString("id")).toString(),
                                         b,
                                         "batch",
                                         e.getLong("time"),
@@ -144,9 +150,12 @@ fun HistoryScreen(v: TrackerViewModel) {
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val marked = item.key in selection
                     Card(
-                        onClick = {
-                            if (item.kind == "calorie") v.beginCalories(item.record)
+                        modifier = Modifier.weight(1f).semantics { selected = marked }
+                            .combinedClickable(onLongClickLabel = "Select entry", onLongClick = { toggle(item.key) }, onClick = {
+                            if (selection.isNotEmpty()) toggle(item.key)
+                            else if (item.kind == "calorie") v.beginCalories(item.record)
                             else if (item.portion >= 0)
                                 v.detail(
                                     "batch",
@@ -161,13 +170,15 @@ fun HistoryScreen(v: TrackerViewModel) {
                                     if (item.kind == "legacy") "batch" else item.kind,
                                     item.record.getString("id"),
                                 )
-                        },
-                        Modifier.weight(1f),
+                        }),
+                        colors = if (marked) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                            else CardDefaults.cardColors(),
                     ) {
                         Column(
                             Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            if (marked) Icon(Icons.Default.Check, "Selected", Modifier.size(18.dp))
                             Text(
                                 item.record.optString("name").ifBlank { "Quick log" },
                                 style = MaterialTheme.typography.titleMedium,
@@ -203,5 +214,64 @@ fun HistoryScreen(v: TrackerViewModel) {
                 }
             }
         }
+    }
+
+    val count = selection.size
+    val noun = if (count == 1) "entry" else "entries"
+    fun applyEdit(date: LocalDate?, time: LocalTime?) {
+        v.run {
+            val chosen = logs.filter { it.key in selection }
+            require(chosen.size == count) { "The selected entries changed. Select them again." }
+            val refs = chosen.map { item ->
+                HistoryEntry(if (item.kind == "legacy") "batch" else item.kind, item.record.getString("id"),
+                    if (item.portion < 0) null else item.record.getJSONArray("eatingEvents").getJSONObject(item.portion).getString("id"))
+            }
+            val undo = v.repo.db.editHistory(refs, date, time, v.repo.zone)
+            clear()
+            v.refresh()
+            scope.launch {
+                snack.currentSnackbarData?.dismiss()
+                if (date == null) snack.showSnackbar("Deleted $count $noun")
+                else if (snack.showSnackbar("Moved $count $noun to ${date.format(DateTimeFormatter.ofPattern("MMM d"))}",
+                        actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+                    v.run { v.repo.db.undoHistoryMove(undo); v.refresh() }
+                }
+            }
+        }
+    }
+    if (action == "delete") AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("Delete $count food log $noun?") },
+        confirmButton = { TextButton(onClick = { applyEdit(null, null) }) { Text("Delete") } },
+        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
+    )
+    if (action == "move") MoveHistoryDialog(count, v.repo.zone, dismiss, ::applyEdit)
+}
+
+@Composable
+private fun MoveHistoryDialog(count: Int, zone: ZoneId, dismiss: () -> Unit, move: (LocalDate, LocalTime?) -> Unit) {
+    val today = LocalDate.now(zone)
+    val state = rememberDatePickerState(initialSelectedDateMillis = today.toEpochDay() * 86400000,
+        selectableDates = remember(today) { object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today.toEpochDay() * 86400000
+        } })
+    var chooseTime by rememberSaveable { mutableStateOf(false) }
+    val now = LocalTime.now(zone)
+    val time = rememberTimePickerState(now.hour, now.minute, is24Hour = true)
+    val date = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+    val label = if (count == 1) "Move 1 entry" else "Move $count entries"
+    if (chooseTime) AlertDialog(
+        onDismissRequest = { chooseTime = false }, title = { Text("Set meal time · 24-hour") },
+        text = { TimeInput(time) },
+        confirmButton = { TextButton(onClick = { date?.let { move(it, LocalTime.of(time.hour, time.minute)) } }) { Text(label) } },
+        dismissButton = { TextButton(onClick = { chooseTime = false }) { Text("Back") } },
+    ) else DatePickerDialog(
+        onDismissRequest = dismiss,
+        confirmButton = { TextButton(enabled = date != null, onClick = { date?.let { move(it, null) } }) { Text(label) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
+    ) {
+        DatePicker(state, title = {
+            TextButton(enabled = date != null, onClick = { chooseTime = true }) { Text("Set meal time…") }
+        })
     }
 }

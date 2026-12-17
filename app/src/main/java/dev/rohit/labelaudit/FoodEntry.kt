@@ -3,7 +3,7 @@ package dev.rohit.labelaudit
 import org.json.JSONObject
 
 internal const val macroConflictMessage =
-    "Check the calories and macros. Their values disagree, so this food gets no digestion credit."
+    "The macros exceed the label calories, even allowing for fiber and rounding. Logging uses the label calories and skips the digestion estimate."
 
 data class FoodEntryResult(val food: JSONObject?, val errors: Map<String, String>)
 

@@ -225,6 +225,7 @@ private fun PortionContent(v: TrackerViewModel) {
                         f.optDouble("protein", 0.0),
                         f.optDouble("carbs", 0.0),
                         f.optDouble("fat", 0.0),
+                        f.optDouble("fiber", 0.0),
                     )
                 )
                     Text(macroConflictMessage, color = MaterialTheme.colorScheme.error)

@@ -211,7 +211,7 @@ class CaptureActivity : ComponentActivity() {
                             onClick = { result("manual_food") },
                             Modifier.fillMaxWidth(),
                         ) {
-                            Text("Manual food")
+                            Text("Import foods (JSONL)")
                         }
                         TextButton(
                             onClick = { result("manual_barcode") },

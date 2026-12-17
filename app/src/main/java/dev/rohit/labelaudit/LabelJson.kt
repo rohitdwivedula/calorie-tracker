@@ -58,7 +58,10 @@ object LabelJson {
             }
             text = text.substringAfter('\n').dropLast(3).trim()
         }
-        val root =
+        return fields(readObject(text))
+    }
+
+    internal fun readObject(text: String): JSONObject =
             try {
                 val tokener = JSONTokener(text)
                 val value = tokener.nextValue()
@@ -70,6 +73,8 @@ object LabelJson {
                     e,
                 )
             }
+
+    internal fun fields(root: JSONObject): JSONObject {
         fun onlyKeys(obj: JSONObject, allowed: Set<String>, where: String) {
             for (key in obj.keys()) require(key in allowed) { "Unsupported $where field: $key" }
         }

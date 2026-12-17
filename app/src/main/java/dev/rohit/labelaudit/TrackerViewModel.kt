@@ -500,6 +500,34 @@ class TrackerViewModel(app: Application, private val saved: SavedStateHandle) :
         requestedFoodSource = hit.source
     }
 
+    fun openFoodImport() {
+        ingredientIndex = -1
+        clearForm("food-import")
+        go("food-import")
+    }
+
+    internal fun importFoods(items: List<ImportedFood>) {
+        require(route == "food-import" && items.isNotEmpty()) { "Open the food importer first" }
+        val dish = if (mode == "dish") draft else null
+        val sql = repo.db.writableDatabase
+        val now = System.currentTimeMillis()
+        sql.beginTransaction()
+        try {
+            for (item in items) {
+                repo.db.save("food", item.food)
+                if (dish != null) dish.getJSONArray("ingredients").put(item.ingredient())
+                else if (mode != "library") saveDirectFood(item.food, item.quantity, now)
+            }
+            if (dish != null) setDraft(dish)
+            sql.setTransactionSuccessful()
+        } finally {
+            sql.endTransaction()
+        }
+        clearForm("food-import")
+        go(if (dish != null) "cook" else if (mode == "library") "foods" else "Today")
+        refresh()
+    }
+
     fun manualFood() {
         cancelFoodLookups()
         lookupBarcode = ""
@@ -789,6 +817,14 @@ class TrackerViewModel(app: Application, private val saved: SavedStateHandle) :
         if (mode == "library") go("foods") else go("portion")
     }
 
+    private fun saveDirectFood(food: JSONObject, quantity: Double, now: Long) {
+        val ingredient = JSONObject().put("food", food).put("quantity", quantity)
+        repo.db.save("direct", JSONObject()
+            .put("name", food.getString("name"))
+            .put("available", now).put("completed", now).put("share", 1)
+            .put("ingredients", JSONArray().put(ingredient)))
+    }
+
     fun addFood(quantity: Double) {
         require(quantity.isFinite() && quantity > 0 && quantity <= 1_000_000) {
             "Enter a positive quantity"
@@ -805,24 +841,7 @@ class TrackerViewModel(app: Application, private val saved: SavedStateHandle) :
             go("cook")
             refresh()
         } else {
-            val now = System.currentTimeMillis()
-            repo.db.save(
-                "direct",
-                JSONObject()
-                    .put("name", f.getString("name"))
-                    .put("available", now)
-                    .put("completed", now)
-                    .put("share", 1)
-                    .put(
-                        "ingredients",
-                        JSONArray()
-                            .put(
-                                JSONObject()
-                                    .put("food", JSONObject(f.toString()))
-                                    .put("quantity", quantity)
-                            ),
-                    ),
-            )
+            saveDirectFood(f, quantity, System.currentTimeMillis())
             home()
         }
     }

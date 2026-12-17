@@ -40,14 +40,21 @@ fun ExpenditureBreakdown(
             "${kcal(e.resting)} kcal",
         )
         if (!e.legacy) {
-            InfoRow("Food digestion · est.", "${kcal(e.digestion)} kcal")
+            InfoRow("Food digestion · est.", "${kcal(e.digestion)} kcal${if (e.nutritionIncomplete) "*" else ""}")
+            if (e.nutritionIncomplete)
+                Text(
+                    "* Some foods have missing or conflicting macros.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             if (e.fallbackDigestion > 0)
                 Text(
                     "Includes ${kcal(e.fallbackDigestion)} kcal using 8% for calorie-only logs",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            InfoRow("Steps · est.", e.steps?.let { "${kcal(it)} kcal" } ?: "—")
+            val stepAmount = e.steps?.let { "${kcal(it)} kcal" } ?: "—"
+            InfoRow("Steps · est.", if (e.stepsIncomplete) "$stepAmount*" else stepAmount)
             InfoRow("Extra activity", "${kcal(e.extra)} kcal")
             val cache = r.db.stepCache(date.toString(), r.zone.id)
             val connection = r.db.stepCache("_connection", "_").optString("status")
@@ -68,18 +75,6 @@ fun ExpenditureBreakdown(
             if (cache.has("synced"))
                 Text(
                     "Last checked ${whenText(cache.getLong("synced"), r.zone)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            if (e.nutritionIncomplete)
-                Text(
-                    "Digestion estimate uses available, consistent macros",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            if (e.incomplete())
-                Text(
-                    "* Partial estimate; unavailable components are excluded and saved steps may be stale.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

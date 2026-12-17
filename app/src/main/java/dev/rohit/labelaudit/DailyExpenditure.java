@@ -6,8 +6,19 @@ package dev.rohit.labelaudit;
  */
 public final class DailyExpenditure {
   // Allow label rounding; compare on the printed basis before scaling or combining foods.
-  public static boolean conflictingMacros(double kcal, double protein, double carbs, double fat) {
-    return protein * 4 + carbs * 4 + fat * 9 > kcal + Math.max(10, kcal * 0.20);
+  public static boolean conflictingMacros(double kcal, double protein, double carbs, double fat, double fiber) {
+    return Double.isNaN(carbsForDigestion(kcal, protein, carbs, fat, fiber));
+  }
+
+  // Some labels include fiber in total carbohydrate. Try that interpretation only if
+  // the reported macros would otherwise fail. NaN flags an unresolved conflict.
+  static double carbsForDigestion(double kcal, double protein, double carbs, double fat, double fiber) {
+    double limit = kcal + Math.max(10, kcal * 0.20);
+    double otherEnergy = protein * 4 + fat * 9;
+    if (otherEnergy + carbs * 4 <= limit) return carbs;
+    if (fiber > 0 && fiber <= carbs && otherEnergy + (carbs - fiber) * 4 <= limit)
+      return carbs - fiber;
+    return Double.NaN;
   }
 
   public static final class Estimate {

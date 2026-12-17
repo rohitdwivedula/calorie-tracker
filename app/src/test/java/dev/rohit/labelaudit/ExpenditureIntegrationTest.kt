@@ -474,6 +474,24 @@ class ExpenditureIntegrationTest {
     }
 
     @Test
+    fun fiberInclusiveCarbsCanExplainLabelEnergy() {
+        val food = JSONObject().put("id", "bun").put("name", "Synthetic bun")
+            .put("unit", "serving").put("basis", 1).put("kcal", 60)
+            .put("protein", 9).put("carbs", 16).put("fat", 2.5).put("fiber", 15)
+        val instant = time(day, 8)
+        r.db.save("direct", JSONObject().put("name", "Test").put("available", instant)
+            .put("completed", instant).put("share", 1)
+            .put("ingredients", JSONArray().put(JSONObject().put("food", food).put("quantity", 1))))
+        val now = time(day, 12)
+        val totals = r.nutrientTotals(time(day, 0), now, now)
+        assertEquals(60.0, totals.values[0], 0.0)
+        assertEquals(16.0, totals.values[2], 0.0)
+        assertEquals(15.0, totals.values[4], 0.0)
+        assertEquals(9.75, r.dailyExpenditure(day, now).digestion, 1e-9)
+        assertTrue(DailyExpenditure.conflictingMacros(60.0, 100.0, 16.0, 2.5, 15.0))
+    }
+
+    @Test
     fun calorieOnlyIngredientUsesBatchShareForIntakeAndFallbackDigestion() {
         val food =
             JSONObject()

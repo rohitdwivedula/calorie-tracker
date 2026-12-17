@@ -76,7 +76,7 @@ fun TrackerApp(v: TrackerViewModel = viewModel()) {
                 when (result.data?.getStringExtra("action")) {
                     "calories" -> v.beginCalories()
                     "manual_barcode" -> manualBarcode = true
-                    "manual_food" -> v.manualFood()
+                    "manual_food" -> v.openFoodImport()
                     "saved_foods" -> v.go("foods")
                     else -> result.data?.getStringExtra("raw_code")?.let(v::lookup)
                 }
@@ -98,7 +98,11 @@ fun TrackerApp(v: TrackerViewModel = viewModel()) {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let { v.readRestore(resolver, it) }
         }
-    BackHandler(v.canBack) { v.back() }
+    var selectedLogs by rememberSaveable(v.route) { mutableStateOf(arrayListOf<String>()) }
+    val selecting = v.route == "history" && selectedLogs.isNotEmpty()
+    var historyAction by rememberSaveable(v.route) { mutableStateOf("") }
+    fun clearSelection() { selectedLogs = arrayListOf(); historyAction = "" }
+    BackHandler(v.canBack || selecting) { if (selecting) clearSelection() else v.back() }
     val holder = rememberSaveableStateHolder()
     val title =
         when (v.route) {
@@ -108,6 +112,7 @@ fun TrackerApp(v: TrackerViewModel = viewModel()) {
             "foods" -> if (v.mode == "dish") "Choose an ingredient" else "Search foods"
             "cook" -> "Cooking"
             "portion" -> "Portion size"
+            "food-import" -> "Import foods (JSONL)"
             "food-edit" -> "Food nutrition"
             "settings" -> "Settings"
             "fatsecret-settings" -> "FatSecret"
@@ -135,14 +140,15 @@ fun TrackerApp(v: TrackerViewModel = viewModel()) {
             TopAppBar(
                 title = {
                     Text(
-                        title,
+                        if (selecting) "${selectedLogs.size} selected" else title,
                         style = MaterialTheme.typography.headlineSmall,
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = {
-                    if (v.canBack)
+                    if (selecting) IconButton(onClick = ::clearSelection) { Icon(Icons.Default.Close, "Clear selection") }
+                    else if (v.canBack)
                         IconButton(onClick = v::back) { Icon(Icons.Default.ArrowBack, "Back") }
                 },
                 actions = {
@@ -151,7 +157,10 @@ fun TrackerApp(v: TrackerViewModel = viewModel()) {
                         IconButton(onClick = { v.go("stats") }) {
                             Icon(Icons.Default.Insights, "Energy balance")
                         }
-                    if (v.route in MainRoutes)
+                    if (selecting) {
+                        IconButton(onClick = { historyAction = "move" }) { Icon(Icons.Default.DateRange, "Move to date") }
+                        IconButton(onClick = { historyAction = "delete" }) { Icon(Icons.Default.Delete, "Delete selected") }
+                    } else if (v.route in MainRoutes)
                         IconButton(onClick = v::openSettings) {
                             Icon(Icons.Default.Settings, "Settings")
                         }
@@ -197,9 +206,12 @@ fun TrackerApp(v: TrackerViewModel = viewModel()) {
                             FoodsScreen(v, { scan(v.mode == "dish") }, { manualBarcode = true })
                         }
                     "portion" -> PortionScreen(v)
+                    "food-import" -> FoodImportScreen(v)
                     "food-edit" -> FoodEditor(v)
                     "fatsecret-settings" -> FatSecretSettingsScreen(v)
-                    "history" -> HistoryScreen(v)
+                    "history" -> HistoryScreen(v, selectedLogs, { key ->
+                        selectedLogs = ArrayList(if (key in selectedLogs) selectedLogs - key else selectedLogs + key)
+                    }, historyAction, { historyAction = "" }, ::clearSelection, snack)
                     "stats" -> StatsScreen(v) { connectHealth(WeightSync.PERMISSION) }
                     "nutrient-targets" -> NutrientTargetsScreen(v)
                     "nutrient-profile" -> NutrientProfileScreen(v)

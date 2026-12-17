@@ -299,13 +299,17 @@ public final class TrackerRepository {
           double factor = fraction * item.getDouble("quantity") / food.getDouble("basis");
           double[] values = nutrientValues(food);
           if (food.optBoolean("calorieOnly")) calorieOnlyKcal += factor * values[0];
-          if (DailyExpenditure.conflictingMacros(
+          double digestionCarbs = DailyExpenditure.carbsForDigestion(
               values[0],
               food.optDouble("protein", 0),
               food.optDouble("carbs", 0),
-              food.optDouble("fat", 0))) {
+              food.optDouble("fat", 0),
+              food.optDouble("fiber", 0));
+          if (Double.isNaN(digestionCarbs)) {
             // Withhold only this ingredient's digestion credit. Intake retains the snapshot.
             Arrays.fill(values, 1, 4, Double.NaN);
+          } else if (!Double.isNaN(values[2])) {
+            values[2] = digestionCarbs;
           }
           digestionMacros.add(values, factor);
         }
